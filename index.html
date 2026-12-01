@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#09090b" />
+  <title>Gestor de Inversiones MXN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#09090b',
+            surface: '#121216',
+            elevated: '#1a1a21',
+            borderDark: '#272730'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    #appShell {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+      background-color: #09090b;
+      position: relative;
+    }
+    #mainScroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: env(safe-area-inset-top, 12px) 16px 20px 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+    #mainScroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    #mainScroll::-webkit-scrollbar-thumb {
+      background: #272730;
+      border-radius: 9999px;
+    }
+    #bottomNav {
+      flex-shrink: 0;
+      background-color: #141418;
+      border-top: 1px solid #2e2e38;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px)) 8px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      z-index: 40;
+    }
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 4px;
+      border-radius: 12px;
+      color: #71717a;
+      font-size: 11px;
+      font-weight: 600;
+      transition: all 0.2s ease;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+    .nav-btn.active {
+      color: #10b981;
+      background-color: rgba(16, 185, 129, 0.12);
+    }
+    .nav-btn svg {
+      width: 21px;
+      height: 21px;
+    }
+    .tab-view {
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+    .tab-view.active {
+      display: block;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .color-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .color-swatch.selected {
+      transform: scale(1.15);
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px #09090b;
+    }
+    input[type="color"] {
+      -webkit-appearance: none;
+      border: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      padding: 0;
+      background: none;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    input[type="color"]::-webkit-color-swatch {
+      border: 2px solid #3f3f46;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <div id="appShell">
+    <main id="mainScroll">
+      <!-- ==================== BANNER 1: INICIO ==================== -->
+      <section id="view-inicio" class="tab-view active">
+        <div class="min-h-[calc(100dvh-105px)] flex flex-col items-center justify-center py-2">
+          <!-- Contenedor de Gráfica de Pastel/Dona Protagonista -->
+          <div class="relative w-full max-w-[330px] aspect-square flex items-center justify-center mx-auto">
+            <canvas id="donutChart"></canvas>
+            <!-- Centro con Balance Total y Valor Agregado -->
+            <div id="donutCenter" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-8 text-center">
+              <span class="text-[11px] uppercase tracking-[0.16em] text-zinc-400 font-semibold mb-1">Balance Total</span>
+              <div id="totalBalanceDisplay" class="font-extrabold text-white tracking-tight leading-none transition-all duration-200">$0.00</div>
+              <span class="text-[10px] text-zinc-500 font-semibold mt-1">MXN</span>
+              <div id="netAddedBadge" class="mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                +$0.00 agregado
+              </div>
+            </div>
+          </div>
+
+          <!-- Tarjeta de Inspección al tocar segmento -->
+          <div id="selectedSliceCard" class="hidden w-full mt-4 bg-surface border border-borderDark rounded-2xl p-3.5 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <span id="sliceColorDot" class="w-3.5 h-3.5 rounded-full shrink-0"></span>
+              <div>
+                <p id="sliceName" class="text-sm font-bold text-white leading-tight"></p>
+                <p id="slicePercent" class="text-xs text-zinc-400 mt-0.5"></p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p id="sliceAmount" class="text-sm font-extrabold text-emerald-400"></p>
+              <p class="text-[10px] text-zinc-500">MXN</p>
+            </div>
+          </div>
+
+          <!-- Etiquetas Interactivas -->
+          <div id="donutLegend" class="w-full mt-5 grid grid-cols-2 gap-2"></div>
+        </div>
+      </section>
+
+      <!-- ==================== BANNER 2: INVERSIONES ==================== -->
+      <section id="view-inversiones" class="tab-view">
+        <div class="flex items-center justify-between gap-2 mb-4 pt-1">
+          <div>
+            <h1 class="text-xl font-extrabold text-white tracking-tight">Mis Inversiones</h1>
+            <p class="text-xs text-zinc-400">Portafolio en Pesos Mexicanos (MXN)</p>
+          </div>
+          <button onclick="openCreateModal()" class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-zinc-950 font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 shadow-lg shadow-emerald-500/20 transition">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-4 h-4"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+            Nueva Inversión
+          </button>
+        </div>
+
+        <!-- Barra de herramientas secundaria -->
+        <div class="flex items-center justify-between gap-2 mb-3 bg-surface border border-borderDark rounded-xl px-3 py-2">
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-zinc-400">Orden:</span>
+            <select id="sortSelect" onchange="renderAll()" class="bg-elevated text-zinc-200 text-xs rounded-lg px-2 py-1 border border-borderDark focus:outline-none">
+              <option value="amount_desc">Mayor monto</option>
+              <option value="amount_asc">Menor monto</option>
+              <option value="name_asc">Nombre (A-Z)</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="loadSampleData()" class="text-[11px] text-zinc-400 hover:text-white underline">Ejemplos</button>
+            <button onclick="clearAllData()" class="text-[11px] text-rose-400 hover:text-rose-300 underline">Vaciar</button>
+          </div>
+        </div>
+
+        <!-- Lista de Inversiones -->
+        <div id="investmentsList" class="space-y-3 pb-4"></div>
+      </section>
+
+      <!-- ==================== BANNER 3: GRÁFICAS ==================== -->
+      <section id="view-graficas" class="tab-view">
+        <div class="mb-4 pt-1">
+          <h1 class="text-xl font-extrabold text-white tracking-tight">Análisis y Gráficas</h1>
+          <p class="text-xs text-zinc-400">Comparativa por categoría y evolución histórica</p>
+        </div>
+
+        <!-- Métricas Clave -->
+        <div class="grid grid-cols-3 gap-2 mb-4">
+          <div class="bg-surface border border-borderDark rounded-2xl p-3">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Mayor</span>
+            <p id="statMaxName" class="text-xs font-bold text-white truncate mt-0.5">—</p>
+            <p id="statMaxVal" class="text-xs font-extrabold text-emerald-400 mt-0.5">$0</p>
+          </div>
+          <div class="bg-surface border border-borderDark rounded-2xl p-3">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Menor</span>
+            <p id="statMinName" class="text-xs font-bold text-white truncate mt-0.5">—</p>
+            <p id="statMinVal" class="text-xs font-extrabold text-sky-400 mt-0.5">$0</p>
+          </div>
+          <div class="bg-surface border border-borderDark rounded-2xl p-3">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Promedio</span>
+            <p id="statCount" class="text-xs font-bold text-zinc-300 mt-0.5">0 activos</p>
+            <p id="statAvgVal" class="text-xs font-extrabold text-amber-400 mt-0.5">$0</p>
+          </div>
+        </div>
+
+        <!-- Gráfica de Barras -->
+        <div class="bg-surface border border-borderDark rounded-2xl p-4 mb-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-white">Comparativa por Categoría</h2>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-elevated text-zinc-400">Barras MXN</span>
+          </div>
+          <div class="h-56 w-full">
+            <canvas id="barChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Gráfica de Evolución Histórica -->
+        <div class="bg-surface border border-borderDark rounded-2xl p-4 mb-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-white">Evolución del Balance Total</h2>
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400">Histórico</span>
+          </div>
+          <div class="h-48 w-full">
+            <canvas id="lineChart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== BANNER 4: REPORTES ==================== -->
+      <section id="view-reportes" class="tab-view">
+        <div class="flex items-center justify-between gap-2 mb-4 pt-1">
+          <div>
+            <h1 class="text-xl font-extrabold text-white tracking-tight">Reportes e Historial</h1>
+            <p class="text-xs text-zinc-400">Registro de valor anterior, agregado y actual</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="exportPDF()" class="bg-rose-500 hover:bg-rose-400 active:scale-95 text-white font-bold text-xs px-3 py-2 rounded-xl flex items-center gap-1.5 shadow-lg shadow-rose-500/20 transition">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="w-4 h-4"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M12 18v-6M9 15l3 3 3-3"/></svg>
+              PDF
+            </button>
+            <button onclick="exportCSV()" class="bg-elevated hover:bg-zinc-700 text-zinc-200 border border-borderDark font-semibold text-xs px-2.5 py-2 rounded-xl transition">
+              CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- Resumen de Auditoría -->
+        <div class="grid grid-cols-2 gap-2.5 mb-3">
+          <div class="bg-surface border border-borderDark rounded-2xl p-3">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Balance Actual</span>
+            <p id="repTotalBalance" class="text-sm font-extrabold text-white mt-0.5">$0.00 MXN</p>
+          </div>
+          <div class="bg-surface border border-borderDark rounded-2xl p-3">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Valor Agregado Neto</span>
+            <p id="repNetAdded" class="text-sm font-extrabold text-emerald-400 mt-0.5">+$0.00 MXN</p>
+          </div>
+        </div>
+
+        <!-- Filtros de Reportes -->
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex gap-1.5 overflow-x-auto pb-1">
+            <button onclick="setReportFilter('ALL')" data-filter="ALL" class="filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500 text-zinc-950">Todos</button>
+            <button onclick="setReportFilter('ADD')" data-filter="ADD" class="filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-surface text-zinc-400 border border-borderDark">Agregados</button>
+            <button onclick="setReportFilter('SUB')" data-filter="SUB" class="filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-surface text-zinc-400 border border-borderDark">Retiros</button>
+            <button onclick="setReportFilter('EDIT')" data-filter="EDIT" class="filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-surface text-zinc-400 border border-borderDark">Ediciones</button>
+          </div>
+          <button onclick="clearHistory()" class="text-[11px] text-zinc-500 hover:text-rose-400 shrink-0">Limpiar</button>
+        </div>
+
+        <!-- Lista de Movimientos -->
+        <div id="reportsList" class="space-y-2.5 pb-4"></div>
+      </section>
+    </main>
+
+    <!-- ==================== NAVEGACIÓN INFERIOR (4 BANNERS) ==================== -->
+    <nav id="bottomNav" aria-label="Navegación principal">
+      <button class="nav-btn active" data-tab="inicio" onclick="switchTab('inicio')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21.21 15.89A10 10 0 1 1 8 2.83"/>
+          <path d="M22 12A10 10 0 0 0 12 2v10z"/>
+        </svg>
+        <span>Inicio</span>
+      </button>
+      <button class="nav-btn" data-tab="inversiones" onclick="switchTab('inversiones')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2"/>
+          <line x1="2" y1="10" x2="22" y2="10"/>
+        </svg>
+        <span>Inversiones</span>
+      </button>
+      <button class="nav-btn" data-tab="graficas" onclick="switchTab('graficas')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"/>
+          <line x1="12" y1="20" x2="12" y2="4"/>
+          <line x1="6" y1="20" x2="6" y2="14"/>
+        </svg>
+        <span>Gráficas</span>
+      </button>
+      <button class="nav-btn" data-tab="reportes" onclick="switchTab('reportes')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="16" y1="13" x2="8" y2="13"/>
+          <line x1="16" y1="17" x2="8" y2="17"/>
+        </svg>
+        <span>Reportes</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== MODAL: CREAR / EDITAR INVERSIÓN ==================== -->
+  <div id="investmentModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-surface border border-borderDark w-full max-w-md rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modalTitle" class="text-lg font-extrabold text-white">Nueva Inversión</h2>
+        <button onclick="closeModal('investmentModal')" class="text-zinc-400 hover:text-white p-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <form id="investmentForm" onsubmit="saveInvestment(event)" class="space-y-4">
+        <input type="hidden" id="editId" />
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1.5">Categoría o Instrumento</label>
+          <input type="text" id="invName" required placeholder="Ej. CETES, Nu, FIBRAs, S&P 500..." class="w-full bg-elevated border border-borderDark rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" onclick="setQuickName('CETES')" class="text-[11px] bg-elevated hover:bg-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg border border-borderDark">CETES</button>
+            <button type="button" onclick="setQuickName('SOFIPOs')" class="text-[11px] bg-elevated hover:bg-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg border border-borderDark">SOFIPOs</button>
+            <button type="button" onclick="setQuickName('FIBRAs')" class="text-[11px] bg-elevated hover:bg-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg border border-borderDark">FIBRAs</button>
+            <button type="button" onclick="setQuickName('ETFs / Bolsa')" class="text-[11px] bg-elevated hover:bg-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg border border-borderDark">ETFs / Bolsa</button>
+            <button type="button" onclick="setQuickName('Cripto')" class="text-[11px] bg-elevated hover:bg-zinc-700 text-zinc-300 px-2.5 py-1 rounded-lg border border-borderDark">Cripto</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1.5">Monto Invertido (MXN)</label>
+          <div class="relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 font-bold text-sm">$</span>
+            <input type="number" id="invAmount" step="0.01" min="0" required placeholder="0.00" class="w-full bg-elevated border border-borderDark rounded-xl pl-8 pr-14 py-2.5 text-base font-bold text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+            <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-500">MXN</span>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-2">Color en la Gráfica</label>
+          <div class="flex flex-wrap items-center gap-2.5" id="colorPaletteContainer"></div>
+          <input type="hidden" id="invColor" value="#10b981" />
+        </div>
+        <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl text-sm transition shadow-lg shadow-emerald-500/20">
+          Guardar Inversión
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SUMAR / RESTAR CAPITAL ==================== -->
+  <div id="adjustModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+    <div class="bg-surface border border-borderDark w-full max-w-md rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="adjustTitle" class="text-lg font-extrabold text-white">Agregar Capital</h2>
+        <button onclick="closeModal('adjustModal')" class="text-zinc-400 hover:text-white p-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <p id="adjustSubtitle" class="text-xs text-zinc-400 mb-4"></p>
+      <form onsubmit="applyAdjustment(event)" class="space-y-4">
+        <input type="hidden" id="adjustId" />
+        <input type="hidden" id="adjustType" />
+        <div>
+          <label class="block text-xs font-semibold text-zinc-400 mb-1.5">Cantidad (MXN)</label>
+          <div class="relative">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 font-bold text-sm">$</span>
+            <input type="number" id="adjustAmount" step="0.01" min="0.01" required placeholder="0.00" class="w-full bg-elevated border border-borderDark rounded-xl pl-8 pr-14 py-3 text-lg font-extrabold text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500" />
+            <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-zinc-500">MXN</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2 mt-2.5">
+            <button type="button" onclick="addQuickChip(500)" class="bg-elevated hover:bg-zinc-700 text-zinc-200 text-xs font-semibold py-1.5 rounded-lg border border-borderDark">+$500</button>
+            <button type="button" onclick="addQuickChip(1000)" class="bg-elevated hover:bg-zinc-700 text-zinc-200 text-xs font-semibold py-1.5 rounded-lg border border-borderDark">+$1,000</button>
+            <button type="button" onclick="addQuickChip(5000)" class="bg-elevated hover:bg-zinc-700 text-zinc-200 text-xs font-semibold py-1.5 rounded-lg border border-borderDark">+$5,000</button>
+            <button type="button" onclick="addQuickChip(10000)" class="bg-elevated hover:bg-zinc-700 text-zinc-200 text-xs font-semibold py-1.5 rounded-lg border border-borderDark">+$10,000</button>
+          </div>
+        </div>
+        <button type="submit" id="adjustSubmitBtn" class="w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl text-sm transition">
+          Confirmar Movimiento
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_INV_KEY = 'inv_mxn_portfolio_v5';
+    const STORAGE_LOG_KEY = 'inv_mxn_history_v5';
+
+    const PRESET_COLORS = [
+      '#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899',
+      '#06b6d4', '#f43f5e', '#84cc16', '#f97316', '#6366f1'
+    ];
+
+    let investments = [];
+    let historyLogs = [];
+    let reportFilter = 'ALL';
+    let donutChartInstance = null;
+    let barChartInstance = null;
+    let lineChartInstance = null;
+
+    function formatMXN(num) {
+      return new Intl.NumberFormat('es-MX', {
+        style: 'currency',
+        currency: 'MXN',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(num || 0);
+    }
+
+    function formatCompactMXN(num) {
+      return new Intl.NumberFormat('es-MX', {
+        style: 'currency',
+        currency: 'MXN',
+        maximumFractionDigits: 0
+      }).format(num || 0);
+    }
+
+    function formatDate(isoString) {
+      const d = new Date(isoString);
+      return d.toLocaleDateString('es-MX', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+
+    function getTotalBalance() {
+      return investments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    }
+
+    function getNetAddedTotal() {
+      return historyLogs.reduce((sum, log) => sum + Number(log.delta || 0), 0);
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_INV_KEY, JSON.stringify(investments));
+      localStorage.setItem(STORAGE_LOG_KEY, JSON.stringify(historyLogs));
+    }
+
+    function addLogEntry({ type, category, color, prevAmount, delta, newAmount, note }) {
+      const entry = {
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        timestamp: new Date().toISOString(),
+        type,
+        category,
+        color: color || '#10b981',
+        prevAmount: Number(prevAmount || 0),
+        delta: Number(delta || 0),
+        newAmount: Number(newAmount || 0),
+        totalBalanceAfter: getTotalBalance(),
+        note: note || ''
+      };
+      historyLogs.unshift(entry);
+      saveState();
+    }
+
+    function initData() {
+      const savedInv = localStorage.getItem(STORAGE_INV_KEY);
+      const savedLog = localStorage.getItem(STORAGE_LOG_KEY);
+
+      if (savedInv) {
+        try {
+          investments = JSON.parse(savedInv);
+          historyLogs = savedLog ? JSON.parse(savedLog) : [];
+        } catch (e) {
+          investments = [];
+          historyLogs = [];
+        }
+      } else {
+        loadSampleData(true);
+      }
+    }
+
+    function loadSampleData(silent = false) {
+      investments = [
+        { id: 'inv_1', name: 'CETES 28 Días', amount: 45000, color: '#10b981' },
+        { id: 'inv_2', name: 'SOFIPO Nu', amount: 28500, color: '#8b5cf6' },
+        { id: 'inv_3', name: 'ETFs S&P 500', amount: 52000, color: '#3b82f6' },
+        { id: 'inv_4', name: 'FIBRAs', amount: 18500, color: '#f59e0b' }
+      ];
+      const day = 1000 * 60 * 60 * 24;
+      const now = Date.now();
+      historyLogs = [
+        {
+          id: 'log_init_7',
+          timestamp: new Date(now - 1000 * 60 * 45).toISOString(),
+          type: 'ADD',
+          category: 'ETFs S&P 500',
+          color: '#3b82f6',
+          prevAmount: 45000,
+          delta: 7000,
+          newAmount: 52000,
+          totalBalanceAfter: 144000,
+          note: 'Aportación de capital'
+        },
+        {
+          id: 'log_init_6',
+          timestamp: new Date(now - day * 1).toISOString(),
+          type: 'SUB',
+          category: 'SOFIPO Nu',
+          color: '#8b5cf6',
+          prevAmount: 32000,
+          delta: -3500,
+          newAmount: 28500,
+          totalBalanceAfter: 137000,
+          note: 'Retiro de capital'
+        },
+        {
+          id: 'log_init_5',
+          timestamp: new Date(now - day * 2).toISOString(),
+          type: 'ADD',
+          category: 'CETES 28 Días',
+          color: '#10b981',
+          prevAmount: 35000,
+          delta: 10000,
+          newAmount: 45000,
+          totalBalanceAfter: 140500,
+          note: 'Reinversión mensual'
+        },
+        {
+          id: 'log_init_4',
+          timestamp: new Date(now - day * 3).toISOString(),
+          type: 'CREATE',
+          category: 'FIBRAs',
+          color: '#f59e0b',
+          prevAmount: 0,
+          delta: 18500,
+          newAmount: 18500,
+          totalBalanceAfter: 130500,
+          note: 'Nueva categoría creada'
+        },
+        {
+          id: 'log_init_3',
+          timestamp: new Date(now - day * 4).toISOString(),
+          type: 'CREATE',
+          category: 'ETFs S&P 500',
+          color: '#3b82f6',
+          prevAmount: 0,
+          delta: 45000,
+          newAmount: 45000,
+          totalBalanceAfter: 112000,
+          note: 'Inversión inicial registrada'
+        },
+        {
+          id: 'log_init_2',
+          timestamp: new Date(now - day * 5).toISOString(),
+          type: 'CREATE',
+          category: 'SOFIPO Nu',
+          color: '#8b5cf6',
+          prevAmount: 0,
+          delta: 32000,
+          newAmount: 32000,
+          totalBalanceAfter: 67000,
+          note: 'Inversión inicial registrada'
+        },
+        {
+          id: 'log_init_1',
+          timestamp: new Date(now - day * 6).toISOString(),
+          type: 'CREATE',
+          category: 'CETES 28 Días',
+          color: '#10b981',
+          prevAmount: 0,
+          delta: 35000,
+          newAmount: 35000,
+          totalBalanceAfter: 35000,
+          note: 'Inversión inicial registrada'
+        }
+      ];
+      saveState();
+      renderAll();
+    }
+
+    function clearAllData() {
+      if (!confirm('¿Estás seguro de eliminar todas las inversiones actuales?')) return;
+      const prevTotal = getTotalBalance();
+      investments = [];
+      addLogEntry({
+        type: 'DELETE',
+        category: 'Portafolio completo',
+        color: '#f43f5e',
+        prevAmount: prevTotal,
+        delta: -prevTotal,
+        newAmount: 0,
+        note: 'Portafolio vaciado por el usuario'
+      });
+      saveState();
+      renderAll();
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-view').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+
+      document.getElementById('view-' + tabName).classList.add('active');
+      document.querySelector(`.nav-btn[data-tab="${tabName}"]`).classList.add('active');
+      document.getElementById('mainScroll').scrollTop = 0;
+
+      if (tabName === 'inicio') renderDonutChart();
+      if (tabName === 'graficas') renderAnalyticsCharts();
+      if (tabName === 'reportes') renderReports();
+    }
+
+    function buildColorPalette(selectedColor) {
+      const container = document.getElementById('colorPaletteContainer');
+      container.innerHTML = '';
+      PRESET_COLORS.forEach(hex => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'color-swatch' + (hex.toLowerCase() === selectedColor.toLowerCase() ? ' selected' : '');
+        btn.style.backgroundColor = hex;
+        btn.onclick = () => selectColor(hex);
+        container.appendChild(btn);
+      });
+
+      const customWrapper = document.createElement('label');
+      customWrapper.className = 'relative flex items-center justify-center cursor-pointer';
+      customWrapper.title = 'Color personalizado';
+      const colorInput = document.createElement('input');
+      colorInput.type = 'color';
+      colorInput.id = 'customColorPicker';
+      colorInput.value = selectedColor;
+      colorInput.oninput = (e) => selectColor(e.target.value);
+      customWrapper.appendChild(colorInput);
+      container.appendChild(customWrapper);
+    }
+
+    function selectColor(hex) {
+      document.getElementById('invColor').value = hex;
+      const picker = document.getElementById('customColorPicker');
+      if (picker) picker.value = hex;
+      document.querySelectorAll('.color-swatch').forEach(el => {
+        el.classList.toggle('selected', rgbToHex(el.style.backgroundColor) === hex.toLowerCase());
+      });
+    }
+
+    function rgbToHex(rgb) {
+      if (!rgb || rgb.startsWith('#')) return (rgb || '').toLowerCase();
+      const parts = rgb.match(/\d+/g);
+      if (!parts) return '';
+      return '#' + parts.slice(0, 3).map(x => parseInt(x, 10).toString(16).padStart(2, '0')).join('');
+    }
+
+    function setQuickName(name) {
+      document.getElementById('invName').value = name;
+    }
+
+    function openCreateModal() {
+      document.getElementById('modalTitle').textContent = 'Nueva Inversión';
+      document.getElementById('editId').value = '';
+      document.getElementById('invName').value = '';
+      document.getElementById('invAmount').value = '';
+      const defaultColor = PRESET_COLORS[investments.length % PRESET_COLORS.length];
+      document.getElementById('invColor').value = defaultColor;
+      buildColorPalette(defaultColor);
+      document.getElementById('investmentModal').classList.remove('hidden');
+    }
+
+    function openEditModal(id) {
+      const item = investments.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('modalTitle').textContent = 'Editar Inversión';
+      document.getElementById('editId').value = item.id;
+      document.getElementById('invName').value = item.name;
+      document.getElementById('invAmount').value = item.amount;
+      document.getElementById('invColor').value = item.color;
+      buildColorPalette(item.color);
+      document.getElementById('investmentModal').classList.remove('hidden');
+    }
+
+    function closeModal(modalId) {
+      document.getElementById(modalId).classList.add('hidden');
+    }
+
+    function saveInvestment(e) {
+      e.preventDefault();
+      const id = document.getElementById('editId').value;
+      const name = document.getElementById('invName').value.trim();
+      const amount = parseFloat(document.getElementById('invAmount').value) || 0;
+      const color = document.getElementById('invColor').value || '#10b981';
+
+      if (!name) return;
+
+      if (id) {
+        const idx = investments.findIndex(i => i.id === id);
+        if (idx !== -1) {
+          const prev = investments[idx];
+          const prevAmount = Number(prev.amount);
+          const delta = amount - prevAmount;
+          investments[idx] = { ...prev, name, amount, color };
+          addLogEntry({
+            type: 'EDIT',
+            category: name,
+            color,
+            prevAmount,
+            delta,
+            newAmount: amount,
+            note: prev.name !== name ? `Renombrado de "${prev.name}"` : 'Ajuste manual de monto/color'
+          });
+        }
+      } else {
+        const newItem = {
+          id: 'inv_' + Date.now(),
+          name,
+          amount,
+          color
+        };
+        investments.push(newItem);
+        addLogEntry({
+          type: 'CREATE',
+          category: name,
+          color,
+          prevAmount: 0,
+          delta: amount,
+          newAmount: amount,
+          note: 'Nueva categoría creada'
+        });
+      }
+
+      saveState();
+      closeModal('investmentModal');
+      renderAll();
+    }
+
+    function openAdjustModal(id, type) {
+      const item = investments.find(i => i.id === id);
+      if (!item) return;
+      document.getElementById('adjustId').value = item.id;
+      document.getElementById('adjustType').value = type;
+      document.getElementById('adjustAmount').value = '';
+
+      const isAdd = type === 'ADD';
+      document.getElementById('adjustTitle').textContent = isAdd ? `Sumar a ${item.name}` : `Retirar de ${item.name}`;
+      document.getElementById('adjustSubtitle').textContent = `Saldo actual: ${formatMXN(item.amount)}`;
+      const btn = document.getElementById('adjustSubmitBtn');
+      btn.textContent = isAdd ? '+ Agregar Capital' : '- Retirar Capital';
+      btn.className = isAdd
+        ? 'w-full bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-extrabold py-3 rounded-xl text-sm transition'
+        : 'w-full bg-rose-500 hover:bg-rose-400 text-white font-extrabold py-3 rounded-xl text-sm transition';
+
+      document.getElementById('adjustModal').classList.remove('hidden');
+    }
+
+    function addQuickChip(val) {
+      const input = document.getElementById('adjustAmount');
+      const current = parseFloat(input.value) || 0;
+      input.value = (current + val).toFixed(2);
+    }
+
+    function applyAdjustment(e) {
+      e.preventDefault();
+      const id = document.getElementById('adjustId').value;
+      const type = document.getElementById('adjustType').value;
+      const qty = parseFloat(document.getElementById('adjustAmount').value) || 0;
+      if (qty <= 0) return;
+
+      const idx = investments.findIndex(i => i.id === id);
+      if (idx === -1) return;
+
+      const item = investments[idx];
+      const prevAmount = Number(item.amount);
+      const delta = type === 'ADD' ? qty : -Math.min(qty, prevAmount);
+      const newAmount = Math.max(0, prevAmount + delta);
+
+      investments[idx].amount = newAmount;
+      addLogEntry({
+        type: type === 'ADD' ? 'ADD' : 'SUB',
+        category: item.name,
+        color: item.color,
+        prevAmount,
+        delta,
+        newAmount,
+        note: type === 'ADD' ? 'Aportación de capital' : 'Retiro de capital'
+      });
+
+      saveState();
+      closeModal('adjustModal');
+      renderAll();
+    }
+
+    function deleteInvestment(id) {
+      const idx = investments.findIndex(i => i.id === id);
+      if (idx === -1) return;
+      const item = investments[idx];
+      if (!confirm(`¿Eliminar "${item.name}" (${formatMXN(item.amount)})?`)) return;
+
+      investments.splice(idx, 1);
+      addLogEntry({
+        type: 'DELETE',
+        category: item.name,
+        color: item.color,
+        prevAmount: item.amount,
+        delta: -Number(item.amount),
+        newAmount: 0,
+        note: 'Categoría eliminada'
+      });
+
+      saveState();
+      renderAll();
+    }
+
+    function renderDonutChart() {
+      const total = getTotalBalance();
+      const netAdded = getNetAddedTotal();
+
+      const balanceEl = document.getElementById('totalBalanceDisplay');
+      const formatted = formatMXN(total).replace('MX$', '$').trim();
+      balanceEl.textContent = formatted;
+
+      if (formatted.length > 14) {
+        balanceEl.style.fontSize = '1.25rem';
+      } else if (formatted.length > 11) {
+        balanceEl.style.fontSize = '1.55rem';
+      } else {
+        balanceEl.style.fontSize = '1.85rem';
+      }
+
+      const netBadge = document.getElementById('netAddedBadge');
+      const sign = netAdded >= 0 ? '+' : '-';
+      netBadge.textContent = `${sign}${formatMXN(Math.abs(netAdded))} agregado`;
+      netBadge.className = netAdded >= 0
+        ? 'mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25'
+        : 'mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/25';
+
+      if (typeof Chart === 'undefined') return;
+      const ctx = document.getElementById('donutChart').getContext('2d');
+      if (donutChartInstance) donutChartInstance.destroy();
+
+      const hasData = investments.length > 0 && total > 0;
+      const labels = hasData ? investments.map(i => i.name) : ['Sin inversiones'];
+      const dataValues = hasData ? investments.map(i => i.amount) : [1];
+      const bgColors = hasData ? investments.map(i => i.color) : ['#272730'];
+
+      donutChartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels,
+          datasets: [{
+            data: dataValues,
+            backgroundColor: bgColors,
+            borderColor: '#09090b',
+            borderWidth: 3,
+            hoverOffset: hasData ? 8 : 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: true,
+          cutout: '70%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: hasData,
+              backgroundColor: '#1a1a21',
+              titleColor: '#ffffff',
+              bodyColor: '#e4e4e7',
+              borderColor: '#3f3f46',
+              borderWidth: 1,
+              padding: 10,
+              callbacks: {
+                label: (context) => {
+                  const val = context.parsed;
+                  const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
+                  return ` ${formatMXN(val)} (${pct}%)`;
+                }
+              }
+            }
+          },
+          onClick: (_, elements) => {
+            if (!hasData || !elements.length) return;
+            const idx = elements[0].index;
+            showSliceDetail(investments[idx], total);
+          }
+        }
+      });
+
+      const legendContainer = document.getElementById('donutLegend');
+      legendContainer.innerHTML = '';
+      if (!hasData) {
+        legendContainer.className = 'w-full mt-5 flex justify-center';
+        legendContainer.innerHTML = `<p class="text-xs text-zinc-500">Agrega categorías en la pestaña <strong class="text-zinc-300">Inversiones</strong></p>`;
+        document.getElementById('selectedSliceCard').classList.add('hidden');
+        return;
+      }
+
+      legendContainer.className = 'w-full mt-5 grid grid-cols-2 gap-2';
+      investments.forEach(item => {
+        const pct = total > 0 ? ((item.amount / total) * 100).toFixed(1) : '0.0';
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'flex flex-col items-start bg-surface hover:bg-elevated border border-borderDark px-3 py-2.5 rounded-2xl text-left transition';
+        pill.innerHTML = `
+          <div class="flex items-center gap-1.5 w-full">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${item.color}"></span>
+            <span class="text-zinc-200 font-semibold text-xs truncate">${item.name}</span>
+          </div>
+          <span class="text-zinc-400 text-[11px] font-medium mt-1 pl-4">${pct}%</span>
+          <span class="text-emerald-400 text-xs font-extrabold pl-4 mt-0.5">${formatMXN(item.amount)}</span>
+        `;
+        pill.onclick = () => showSliceDetail(item, total);
+        legendContainer.appendChild(pill);
+      });
+    }
+
+    function showSliceDetail(item, total) {
+      const card = document.getElementById('selectedSliceCard');
+      const pct = total > 0 ? ((item.amount / total) * 100).toFixed(2) : '0.00';
+      document.getElementById('sliceColorDot').style.backgroundColor = item.color;
+      document.getElementById('sliceName').textContent = item.name;
+      document.getElementById('slicePercent').textContent = `${pct}% del portafolio total`;
+      document.getElementById('sliceAmount').textContent = formatMXN(item.amount);
+      card.classList.remove('hidden');
+    }
+
+    function renderInvestmentsList() {
+      const container = document.getElementById('investmentsList');
+      const sortMode = document.getElementById('sortSelect').value;
+      const total = getTotalBalance();
+
+      const sorted = [...investments].sort((a, b) => {
+        if (sortMode === 'amount_desc') return b.amount - a.amount;
+        if (sortMode === 'amount_asc') return a.amount - b.amount;
+        return a.name.localeCompare(b.name);
+      });
+
+      if (sorted.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface border border-borderDark rounded-2xl p-8 text-center">
+            <p class="text-sm font-bold text-zinc-300">Aún no tienes inversiones</p>
+            <p class="text-xs text-zinc-500 mt-1">Toca "+ Nueva Inversión" para comenzar a registrar tu portafolio.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = sorted.map(item => {
+        const pct = total > 0 ? ((item.amount / total) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="bg-surface border border-borderDark rounded-2xl p-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background-color:${item.color}"></span>
+                <div class="min-w-0">
+                  <h3 class="text-sm font-bold text-white truncate">${item.name}</h3>
+                  <span class="text-[11px] text-zinc-400">${pct}% del total</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="text-base font-extrabold text-white">${formatMXN(item.amount)}</p>
+              </div>
+            </div>
+
+            <div class="w-full h-1.5 bg-elevated rounded-full overflow-hidden mt-3 mb-3">
+              <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background-color:${item.color}"></div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+              <button onclick="openAdjustModal('${item.id}', 'ADD')" class="bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 font-bold text-xs py-2 rounded-xl transition">+ Sumar</button>
+              <button onclick="openAdjustModal('${item.id}', 'SUB')" class="bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 font-bold text-xs py-2 rounded-xl transition">- Restar</button>
+              <button onclick="openEditModal('${item.id}')" class="bg-elevated hover:bg-zinc-700 text-zinc-200 font-semibold text-xs py-2 rounded-xl transition">Editar</button>
+              <button onclick="deleteInvestment('${item.id}')" class="bg-elevated hover:bg-rose-950 text-zinc-400 hover:text-rose-400 font-semibold text-xs py-2 rounded-xl transition">Borrar</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAnalyticsCharts() {
+      const total = getTotalBalance();
+      if (investments.length > 0) {
+        const byAmount = [...investments].sort((a, b) => b.amount - a.amount);
+        const maxItem = byAmount[0];
+        const minItem = byAmount[byAmount.length - 1];
+        const avg = total / investments.length;
+
+        document.getElementById('statMaxName').textContent = maxItem.name;
+        document.getElementById('statMaxVal').textContent = formatCompactMXN(maxItem.amount);
+        document.getElementById('statMinName').textContent = minItem.name;
+        document.getElementById('statMinVal').textContent = formatCompactMXN(minItem.amount);
+        document.getElementById('statCount').textContent = `${investments.length} activos`;
+        document.getElementById('statAvgVal').textContent = formatCompactMXN(avg);
+      } else {
+        document.getElementById('statMaxName').textContent = '—';
+        document.getElementById('statMaxVal').textContent = '$0';
+        document.getElementById('statMinName').textContent = '—';
+        document.getElementById('statMinVal').textContent = '$0';
+        document.getElementById('statCount').textContent = '0 activos';
+        document.getElementById('statAvgVal').textContent = '$0';
+      }
+
+      if (typeof Chart === 'undefined') return;
+      const barCtx = document.getElementById('barChart').getContext('2d');
+      if (barChartInstance) barChartInstance.destroy();
+      barChartInstance = new Chart(barCtx, {
+        type: 'bar',
+        data: {
+          labels: investments.map(i => i.name),
+          datasets: [{
+            label: 'Monto (MXN)',
+            data: investments.map(i => i.amount),
+            backgroundColor: investments.map(i => i.color),
+            borderRadius: 8,
+            maxBarThickness: 42
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#1a1a21',
+              titleColor: '#fff',
+              bodyColor: '#e4e4e7',
+              callbacks: {
+                label: (ctx) => ' ' + formatMXN(ctx.parsed.y)
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#a1a1aa', font: { size: 11 } },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                color: '#71717a',
+                font: { size: 10 },
+                callback: (val) => '$' + (val >= 1000 ? (val / 1000) + 'k' : val)
+              },
+              grid: { color: '#272730' }
+            }
+          }
+        }
+      });
+
+      const chronological = [...historyLogs].reverse();
+      const lineLabels = chronological.length > 0
+        ? chronological.map(l => new Date(l.timestamp).toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }))
+        : ['Hoy'];
+      const lineValues = chronological.length > 0
+        ? chronological.map(l => l.totalBalanceAfter)
+        : [total];
+
+      const lineCtx = document.getElementById('lineChart').getContext('2d');
+      if (lineChartInstance) lineChartInstance.destroy();
+      lineChartInstance = new Chart(lineCtx, {
+        type: 'line',
+        data: {
+          labels: lineLabels,
+          datasets: [{
+            label: 'Balance Total (MXN)',
+            data: lineValues,
+            borderColor: '#10b981',
+            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+            fill: true,
+            tension: 0.35,
+            pointRadius: 3.5,
+            pointBackgroundColor: '#10b981'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#1a1a21',
+              callbacks: {
+                label: (ctx) => ' ' + formatMXN(ctx.parsed.y)
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#71717a', font: { size: 10 }, maxRotation: 0 },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                color: '#71717a',
+                font: { size: 10 },
+                callback: (val) => '$' + (val >= 1000 ? (val / 1000) + 'k' : val)
+              },
+              grid: { color: '#272730' }
+            }
+          }
+        }
+      });
+    }
+
+    function setReportFilter(filter) {
+      reportFilter = filter;
+      document.querySelectorAll('.filter-chip').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.className = active
+          ? 'filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500 text-zinc-950'
+          : 'filter-chip px-3 py-1 rounded-full text-xs font-semibold bg-surface text-zinc-400 border border-borderDark';
+      });
+      renderReports();
+    }
+
+    function renderReports() {
+      const total = getTotalBalance();
+      const netAdded = getNetAddedTotal();
+
+      document.getElementById('repTotalBalance').textContent = formatMXN(total);
+      const repNetEl = document.getElementById('repNetAdded');
+      const sign = netAdded >= 0 ? '+' : '-';
+      repNetEl.textContent = `${sign}${formatMXN(Math.abs(netAdded))}`;
+      repNetEl.className = netAdded >= 0
+        ? 'text-sm font-extrabold text-emerald-400 mt-0.5'
+        : 'text-sm font-extrabold text-rose-400 mt-0.5';
+
+      const container = document.getElementById('reportsList');
+      const filtered = historyLogs.filter(log => {
+        if (reportFilter === 'ALL') return true;
+        if (reportFilter === 'ADD') return log.type === 'ADD' || log.type === 'CREATE';
+        if (reportFilter === 'SUB') return log.type === 'SUB' || log.type === 'DELETE';
+        if (reportFilter === 'EDIT') return log.type === 'EDIT';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-surface border border-borderDark rounded-2xl p-6 text-center">
+            <p class="text-xs text-zinc-400">No hay movimientos registrados en esta categoría.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const typeBadges = {
+        CREATE: { label: 'Nueva', cls: 'bg-emerald-500/15 text-emerald-400' },
+        ADD: { label: 'Agregado', cls: 'bg-emerald-500/15 text-emerald-400' },
+        SUB: { label: 'Retiro', cls: 'bg-rose-500/15 text-rose-400' },
+        EDIT: { label: 'Edición', cls: 'bg-amber-500/15 text-amber-400' },
+        DELETE: { label: 'Eliminada', cls: 'bg-rose-500/15 text-rose-400' }
+      };
+
+      container.innerHTML = filtered.map(log => {
+        const badge = typeBadges[log.type] || { label: log.type, cls: 'bg-zinc-800 text-zinc-300' };
+        const dSign = log.delta >= 0 ? '+' : '-';
+        const dColor = log.delta >= 0 ? 'text-emerald-400' : 'text-rose-400';
+
+        return `
+          <div class="bg-surface border border-borderDark rounded-2xl p-3.5">
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${log.color}"></span>
+                <span class="text-xs font-bold text-white truncate">${log.category}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${badge.cls}">${badge.label}</span>
+              </div>
+              <span class="text-[10px] text-zinc-500 shrink-0">${formatDate(log.timestamp)}</span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 bg-elevated/80 rounded-xl p-2.5 border border-borderDark/70 text-center">
+              <div>
+                <span class="block text-[10px] text-zinc-400">Anterior</span>
+                <span class="text-xs font-semibold text-zinc-300">${formatMXN(log.prevAmount)}</span>
+              </div>
+              <div class="border-x border-borderDark">
+                <span class="block text-[10px] text-zinc-400">Agregado / Mod.</span>
+                <span class="text-xs font-extrabold ${dColor}">${dSign}${formatMXN(Math.abs(log.delta))}</span>
+              </div>
+              <div>
+                <span class="block text-[10px] text-zinc-400">Valor Actual</span>
+                <span class="text-xs font-extrabold text-white">${formatMXN(log.newAmount)}</span>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-borderDark/50 text-[10px] text-zinc-500">
+              <span>${log.note || 'Movimiento registrado'}</span>
+              <span>Balance total: <strong class="text-zinc-300">${formatMXN(log.totalBalanceAfter)}</strong></span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function clearHistory() {
+      if (!confirm('¿Limpiar todo el historial de reportes?')) return;
+      historyLogs = [];
+      saveState();
+      renderAll();
+    }
+
+    function exportCSV() {
+      const headers = ['Fecha', 'Tipo', 'Categoria', 'Valor Anterior (MXN)', 'Valor Agregado/Modificado (MXN)', 'Valor Actual (MXN)', 'Balance Total Portafolio (MXN)', 'Nota'];
+      const rows = historyLogs.map(l => [
+        `"${formatDate(l.timestamp)}"`,
+        `"${l.type}"`,
+        `"${l.category.replace(/"/g, '""')}"`,
+        l.prevAmount.toFixed(2),
+        l.delta.toFixed(2),
+        l.newAmount.toFixed(2),
+        l.totalBalanceAfter.toFixed(2),
+        `"${(l.note || '').replace(/"/g, '""')}"`
+      ]);
+      const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const link = document.createElement('a');
+      link.setAttribute('href', encodeURI(csvContent));
+      link.setAttribute('download', `Reporte_Inversiones_MXN_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function exportPDF() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        window.print();
+        return;
+      }
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const dateStr = new Date().toLocaleDateString('es-MX', { day: '2-digit', month: 'long', year: 'numeric' });
+      const total = getTotalBalance();
+      const netAdded = getNetAddedTotal();
+
+      doc.setFillColor(18, 18, 22);
+      doc.rect(0, 0, 210, 34, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Reporte de Portafolio de Inversiones', 14, 15);
+      doc.setFontSize(9.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(161, 161, 170);
+      doc.text(`Moneda: Pesos Mexicanos (MXN)  |  Generado: ${dateStr}`, 14, 23);
+
+      doc.setFillColor(244, 244, 245);
+      doc.roundedRect(14, 40, 88, 20, 3, 3, 'F');
+      doc.setTextColor(100, 116, 139);
+      doc.setFontSize(8);
+      doc.text('BALANCE TOTAL DEL PORTAFOLIO', 18, 47);
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.text(formatMXN(total), 18, 55);
+
+      doc.setFillColor(244, 244, 245);
+      doc.roundedRect(108, 40, 88, 20, 3, 3, 'F');
+      doc.setTextColor(100, 116, 139);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.text('VALOR AGREGADO NETO ACUMULADO', 112, 47);
+      doc.setTextColor(netAdded >= 0 ? 5 : 190, netAdded >= 0 ? 150 : 18, netAdded >= 0 ? 105 : 60);
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`${netAdded >= 0 ? '+' : '-'}${formatMXN(Math.abs(netAdded))}`, 112, 55);
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(11);
+      doc.text('1. Composición Actual por Categoría', 14, 70);
+
+      const portfolioRows = investments.map(i => {
+        const pct = total > 0 ? ((i.amount / total) * 100).toFixed(2) + '%' : '0.00%';
+        return [i.name, formatMXN(i.amount), pct];
+      });
+
+      doc.autoTable({
+        startY: 74,
+        head: [['Categoría', 'Monto Actual (MXN)', 'Participación']],
+        body: portfolioRows.length ? portfolioRows : [['Sin inversiones registradas', '$0.00', '0.00%']],
+        theme: 'grid',
+        headStyles: { fillColor: [16, 185, 129], textColor: [9, 9, 11], fontStyle: 'bold' },
+        styles: { fontSize: 9, cellPadding: 3 }
+      });
+
+      const nextY = doc.lastAutoTable.finalY + 10;
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('2. Historial de Movimientos (Anterior / Agregado / Actual)', 14, nextY);
+
+      const logRows = historyLogs.map(l => [
+        formatDate(l.timestamp),
+        l.category,
+        formatMXN(l.prevAmount),
+        `${l.delta >= 0 ? '+' : '-'}${formatMXN(Math.abs(l.delta))}`,
+        formatMXN(l.newAmount),
+        formatMXN(l.totalBalanceAfter)
+      ]);
+
+      doc.autoTable({
+        startY: nextY + 4,
+        head: [['Fecha', 'Categoría', 'Anterior', 'Agregado / Mod.', 'Actual', 'Balance Total']],
+        body: logRows.length ? logRows : [['—', 'Sin movimientos', '$0.00', '$0.00', '$0.00', '$0.00']],
+        theme: 'striped',
+        headStyles: { fillColor: [24, 24, 27], textColor: [255, 255, 255], fontStyle: 'bold' },
+        styles: { fontSize: 8, cellPadding: 2.5 }
+      });
+
+      doc.save(`Reporte_Inversiones_MXN_${new Date().toISOString().slice(0, 10)}.pdf`);
+    }
+
+    function renderAll() {
+      renderDonutChart();
+      renderInvestmentsList();
+      renderAnalyticsCharts();
+      renderReports();
+    }
+
+    initData();
+    renderAll();
+  </script>
+</body>
+</html>
